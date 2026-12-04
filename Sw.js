@@ -1,54 +1,93 @@
-const CACHE_NAME = 'bll-barito-cache-v2';
-const urlsToCache = [
-  './index.html',
-  './manifest.json',
-  'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css',
-  'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css',
-  'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js'
-];
+const CACHE_NAME = 'bpars-v60';
+const CACHE_PREFIX = 'bpars-';
+const APP_SCOPE = self.registration.scope;
+const INDEX_URL = new URL('index.html', APP_SCOPE).href;
 
-// Install Service Worker & Cache File Inti
-self.addEventListener('install', event => {
+const PRECACHE_URLS = [
+  INDEX_URL,
+  new URL('manifest.json', APP_SCOPE).href,
+  new URL('icon-192.png', APP_SCOPE).href,
+  new URL('icon-512.png', APP_SCOPE).href,
+  new URL('logo-bpars.svg', APP_SCOPE).href
+];
+const STATIC_PATHS = new Set(PRECACHE_URLS.map((url) => new URL(url).pathname));
+
+self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => {
-        return cache.addAll(urlsToCache);
-      })
+      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
-// Hapus Cache Lama jika ada pembaruan
-self.addEventListener('activate', event => {
+self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then(cacheNames => {
-      return Promise.all(
-        cacheNames.map(cacheName => {
-          if (cacheName !== CACHE_NAME) {
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    })
+    caches.keys()
+      .then((cacheNames) => Promise.all(
+        cacheNames
+          .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
+          .map((name) => caches.delete(name))
+      ))
+      .then(() => self.clients.claim())
   );
-  self.clientsClaim();
 });
 
-// Fetch Interceptor: Ambil dari Cache saat offline total
-self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET') return;
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
 
-  event.respondWith(
-    caches.match(event.request)
-      .then(response => {
-        if (response) {
-          return response;
+  const requestUrl = new URL(request.url);
+  // Biarkan seluruh request ke Supabase / CDN eksternal langsung lewat jaringan
+  if (requestUrl.origin !== self.location.origin) return;
+
+  if (request.mode === 'navigate') {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request);
+        const isAppEntry = requestUrl.pathname === new URL(APP_SCOPE).pathname ||
+          requestUrl.pathname === new URL(INDEX_URL).pathname;
+
+        if (
+          isAppEntry &&
+          response.status === 200 &&
+          response.type === 'basic' &&
+          !response.redirected &&
+          !/no-store/i.test(response.headers.get('Cache-Control') || '')
+        ) {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(INDEX_URL, response.clone());
         }
-        return fetch(event.request).catch(() => {
-          if (event.request.headers.get('accept').includes('text/html')) {
-            return caches.match('./index.html');
-          }
-        });
-      })
-  );
+        return response;
+      } catch (error) {
+        const cachedIndex = await caches.match(INDEX_URL);
+        if (cachedIndex) return cachedIndex;
+        throw error;
+      }
+    })());
+    return;
+  }
+
+  if (!STATIC_PATHS.has(requestUrl.pathname)) return;
+
+  const cacheUrl = new URL(request.url);
+  cacheUrl.search = '';
+  cacheUrl.hash = '';
+  const cacheKey = cacheUrl.href;
+
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cachedResponse = await cache.match(cacheKey);
+    if (cachedResponse) return cachedResponse;
+
+    const response = await fetch(request);
+    if (
+      response.status === 200 &&
+      response.type === 'basic' &&
+      !response.redirected &&
+      !/no-store/i.test(response.headers.get('Cache-Control') || '')
+    ) {
+      await cache.put(cacheKey, response.clone());
+    }
+    return response;
+  })());
 });
