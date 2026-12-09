@@ -4,10 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>BPARS Area Palangkaraya - Performance Activity Reporting System</title>
-  <link rel="manifest" href="manifest.json?v=60">
-  <link id="dynamicFavicon" rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="manifest" href="manifest.json?v=61">
   <link rel="icon" type="image/svg+xml" href="logo-bpars.svg">
-  <link id="dynamicAppleIcon" rel="apple-touch-icon" href="icon-512.png">
+  <link rel="apple-touch-icon" href="logo-bpars.svg">
   <meta name="theme-color" content="#2e1065">
   <style>
     :root {
@@ -139,17 +138,28 @@
       transform: scale(0.98);
     }
 
+    .auth-util-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
     .btn-clear-cache {
       width: 100%;
-      margin-top: 8px;
-      padding: 7px;
+      padding: 7px 6px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.12);
       background: rgba(255, 255, 255, 0.04);
       color: var(--text-muted);
       font-size: 9.5px;
       font-weight: 700;
       cursor: pointer;
+    }
+
+    .btn-clear-cache:hover {
+      border-color: rgba(103, 232, 249, 0.4);
+      color: #e2e8f0;
     }
 
     /* MAIN CONTAINER */
@@ -1053,6 +1063,7 @@
       background: rgba(56, 189, 248, 0.14);
       border: 1px solid rgba(56, 189, 248, 0.4);
       color: #bae6fd;
+      word-break: break-word;
     }
 
     .auth-feedback-box.error {
@@ -1159,7 +1170,10 @@
     <div id="authFeedbackBox" class="auth-feedback-box hidden"></div>
 
     <button type="button" id="btnEnterViewer" class="btn-viewer" onclick="enterViewerMode()">🌐 Akses untuk Umum</button>
-    <button type="button" class="btn-clear-cache" onclick="forceClearCacheAndReload()">🔄 Muat Ulang & Bersihkan Cache Aplikasi</button>
+    <div class="auth-util-row">
+      <button type="button" id="btnTestServerConn" class="btn-clear-cache" onclick="testServerConnection()">🔌 Tes Koneksi Server</button>
+      <button type="button" class="btn-clear-cache" onclick="forceClearCacheAndReload()">🔄 Bersihkan Cache</button>
+    </div>
   </div>
 </div>
 
@@ -1234,7 +1248,7 @@
   </div>
 
   <div id="networkWarningBanner" class="network-warning-banner hidden">
-    ⚠️ <b>Koneksi ke Server Terhambat:</b> Pastikan URL Web App sudah terpasang benar dan matikan AdBlocker/Brave Shields agar data Google Spreadsheet dapat dimuat penuh.
+    ⚠️ <b>Koneksi ke Server Terhambat:</b> Pastikan URL Web App sudah di-deploy dengan akses <i>Anyone</i> dan tidak diblokir kebijakan domain.
   </div>
 
   <div class="sync-bar">
@@ -1672,7 +1686,6 @@
 <script>
   // ============================================================================
   // KONFIGURASI SERVER BARU AREA PALANGKARAYA
-  // Tempel URL Web App (/exec) dari deployment Google Apps Script Palangkaraya:
   // ============================================================================
   const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyXAvbMLqH44Zlll4lFCQ1rscgW07hD7hqZyMb21dzSJqwSQBdFQDR3fdxpFgigNew/exec";
 
@@ -1782,6 +1795,24 @@
     }
   }
 
+  async function testServerConnection() {
+    const btn = document.getElementById('btnTestServerConn');
+    if (btn) { btn.disabled = true; btn.innerText = "⏳ Mengecek..."; }
+    setAuthFeedback("⏳ Menghubungi server Google Apps Script Area Palangkaraya...", "info");
+    try {
+      const res = await safeFetchJson(SCRIPT_URL + "?limit=1&_t=" + Date.now(), {}, 20000, 0);
+      if (res && res.status === "success") {
+        setAuthFeedback(`✅ Server Terhubung Normal! (${(res.data || []).length} data sampel terbaca). Silakan Daftar PIN Baru atau Masuk.`, "success");
+      } else {
+        setAuthFeedback("⚠️ Server merespons namun ada catatan: " + (res.message || JSON.stringify(res)), "error");
+      }
+    } catch (err) {
+      setAuthFeedback("❌ Gagal terhubung ke server: " + err.message + " — Pastikan Google Apps Script di-deploy dari akun Gmail pribadi (bukan domain terkunci) dengan akses 'Anyone'.", "error");
+    } finally {
+      if (btn) { btn.disabled = false; btn.innerText = "🔌 Tes Koneksi Server"; }
+    }
+  }
+
   async function forceClearCacheAndReload() {
     try {
       if ('serviceWorker' in navigator) {
@@ -1871,7 +1902,7 @@
         try {
           parsed = JSON.parse(rawText);
         } catch (parseErr) {
-          throw new Error("Server tidak mengembalikan JSON valid. Pastikan Web App di-deploy dengan akses 'Anyone'.");
+          throw new Error("Server tidak mengembalikan JSON valid (kemungkinan terblokir halaman login Google Workspace).");
         }
         return parsed;
       } catch (err) {
@@ -2050,7 +2081,6 @@
       inputPetugasSel.innerHTML = ``;
     }
 
-    // Area Manager (Zidan)
     const optZidan = `<option value="Zidan">Zidan (Area Palangkaraya)</option>`;
     if (loginSel) loginSel.innerHTML += optZidan;
     if (regSel) regSel.innerHTML += optZidan;
@@ -2180,7 +2210,7 @@
       if (btnLogout) btnLogout.innerText = '🔑 Login Petugas';
       if (navTabInput) navTabInput.classList.add('hidden');
       if (viewerBanner) viewerBanner.classList.remove('hidden');
-      if (syncText) syncText.innerText = 'Data Laporan Server (Publik)';
+      if (syncText) syncText.innerText = 'Memuat data dari server...';
       if (btnSync) btnSync.innerText = '🔄 Muat Ulang Data';
     } else {
       if (badge) {
@@ -2318,7 +2348,7 @@
           initializeAppDataAfterLogin(false);
           alert(`⚠️ Masuk menggunakan PIN lokal terverifikasi (${cached.namaPetugas}).`);
         } else {
-          setAuthFeedback("Gagal terhubung ke server: " + err.message, "error");
+          setAuthFeedback("❌ Gagal terhubung ke server: " + err.message, "error");
         }
       } finally {
         btn.disabled = false;
@@ -2383,7 +2413,7 @@
           setAuthFeedback("❌ " + (result.message || "Gagal mendaftarkan PIN."), "error");
         }
       } catch (err) {
-        setAuthFeedback("Gagal mendaftarkan PIN: " + err.message, "error");
+        setAuthFeedback("❌ Gagal mendaftarkan PIN: " + err.message, "error");
       } finally {
         btn.disabled = false;
         btn.innerText = "Simpan PIN & Masuk";
@@ -2490,13 +2520,16 @@
       waktuGiat.value = now.toISOString().slice(0, 16);
     }
 
+    const isViewer = currentUser && currentUser.role === 'VIEWER';
     const todayStr = getTodayYYYYMMDD();
     const fDari = document.getElementById('filterTanggalDari');
     const fSampai = document.getElementById('filterTanggalSampai');
     const analHarian = document.getElementById('analisaHarian');
-    if (fDari) fDari.value = todayStr;
-    if (fSampai) fSampai.value = todayStr;
-    if (analHarian) analHarian.value = todayStr;
+
+    // Mode Umum langsung menampilkan semua data agar mudah ditinjau
+    if (fDari) fDari.value = isViewer ? "" : todayStr;
+    if (fSampai) fSampai.value = isViewer ? "" : todayStr;
+    if (analHarian) analHarian.value = isViewer ? "" : todayStr;
 
     populateFilterPetugasDropdown("");
     populateAnalisaPetugasDropdown("");
@@ -2965,7 +2998,6 @@
         const ketVal = document.getElementById('keteranganKegiatan')?.value.trim() || "";
         const gpsAccVal = document.getElementById('gpsAccuracy')?.value || "0";
 
-        // Petakan Plafond ke nominalCI jika kegiatan Uji Kelayakan / Akad Pencairan agar terakumulasi rapi
         const finalCI = rawCI > 0 ? rawCI : ((jenis === 'Uji Kelayakan' || jenis === 'UK VAL BM' || jenis === 'Akad Pencairan') ? plafVal : 0);
 
         const payload = {
@@ -3006,7 +3038,7 @@
               alert("✅ Laporan Area Palangkaraya Berhasil Terkirim!");
             } else {
               await saveOfflineReportDB(payload);
-              alert("⚠️ Server sibuk. Laporan otomatis diamankan ke Antrean Offline!");
+              alert("⚠️ Server sibuk (" + (result.message || "Error") + "). Laporan otomatis diamankan ke Antrean Offline!");
             }
           } catch (networkErr) {
             await saveOfflineReportDB(payload);
@@ -3068,7 +3100,7 @@
         const ok = await fetchBackgroundData();
         if (btn) { btn.disabled = false; btn.innerText = "🔄 Muat Ulang Data"; }
         await updateOfflineQueueCounter();
-        alert(ok ? "✅ Data Area Palangkaraya terbaru berhasil dimuat!" : "⚠️ Gagal memuat data dari server.");
+        alert(ok ? `✅ Data Area Palangkaraya terbaru berhasil dimuat (${allReports.length} laporan)!` : "⚠️ Gagal memuat data dari server.");
       }
       return;
     }
@@ -3138,6 +3170,15 @@
   async function fetchBackgroundData() {
     try {
       const json = await safeFetchJson(SCRIPT_URL + "?limit=2000&_t=" + Date.now(), {}, 25000, 1);
+      if (json && json.status === "error") {
+        const warnBanner = document.getElementById('networkWarningBanner');
+        if (warnBanner) {
+          warnBanner.innerHTML = `⚠️ <b>Respon Server Apps Script:</b> ${escapeHtml(json.message || 'Terjadi error di server')}`;
+          warnBanner.classList.remove('hidden');
+        }
+        return false;
+      }
+
       allReports = json.data || [];
       onlineTargets = json.targets || {};
 
@@ -3153,7 +3194,11 @@
       await updateOfflineQueueCounter();
       return true;
     } catch (err) {
-      document.getElementById('networkWarningBanner')?.classList.remove('hidden');
+      const warnBanner = document.getElementById('networkWarningBanner');
+      if (warnBanner) {
+        warnBanner.innerHTML = `⚠️ <b>Koneksi ke Server Terhambat:</b> ${escapeHtml(err.message)}`;
+        warnBanner.classList.remove('hidden');
+      }
       await triggerFilterReport();
       await triggerRenderAnalisa();
       await updateOfflineQueueCounter();
@@ -3646,7 +3691,7 @@
   }
 
   /* ============================================================================
-   * FITUR 1: KLIK FOTO DENGAN WATERMARK BPARS (TANGGAL WAKTU, GPS, PETUGAS, POINT)
+   * KLIK FOTO DENGAN WATERMARK BPARS (TANGGAL WAKTU, GPS, PETUGAS, POINT)
    * ========================================================================== */
   async function openWatermarkedPhotoModal(idx) {
     const item = currentRenderedReports[idx];
@@ -3704,7 +3749,6 @@
       canvas.style.display = 'block';
       btnDownload.classList.remove('hidden');
     } catch (err) {
-      // Fallback jika offline / gagal ambil base64 Drive
       loadingText.style.display = 'none';
       const directUrl = item.fotoUrl ? getDirectImageUrl(item.fotoUrl) : (item.foto || '');
       fallbackImg.src = directUrl;
@@ -3732,10 +3776,8 @@
         canvas.height = targetH;
         const ctx = canvas.getContext('2d');
 
-        // 1. Gambar foto asli
         ctx.drawImage(img, 0, 0, targetW, targetH);
 
-        // 2. Watermark Diagonal Halus di Tengah (Anti-Manipulasi)
         ctx.save();
         ctx.translate(targetW / 2, targetH / 2);
         ctx.rotate(-Math.PI / 7);
@@ -3745,7 +3787,6 @@
         ctx.fillText("BPARS AREA PALANGKARAYA", 0, 0);
         ctx.restore();
 
-        // 3. Panel Stamp Gelap Elegan di Bagian Bawah Foto
         const pad = Math.round(targetW * 0.03);
         const stripH = Math.round(targetW * 0.23);
         const yTop = targetH - stripH;
@@ -3757,7 +3798,6 @@
         ctx.fillStyle = grad;
         ctx.fillRect(0, yTop - 20, targetW, stripH + 20);
 
-        // Garis aksen ungu-cyan di atas stamp
         const barGrad = ctx.createLinearGradient(pad, 0, targetW - pad, 0);
         barGrad.addColorStop(0, "#a855f7");
         barGrad.addColorStop(0.5, "#38bdf8");
@@ -3769,7 +3809,6 @@
         const lineSize = Math.round(targetW * 0.022);
         let curY = yTop + 14 + titleSize;
 
-        // Judul Watermark BPARS
         ctx.fillStyle = "#67e8f9";
         ctx.font = `900 ${titleSize}px Segoe UI, Arial, sans-serif`;
         ctx.textAlign = "left";
@@ -3814,7 +3853,7 @@
   }
 
   /* ============================================================================
-   * FITUR 2: GENERATE & DOWNLOAD LAPORAN PDF LENGKAP TERSUSUN RAPI
+   * GENERATE & DOWNLOAD LAPORAN PDF LENGKAP TERSUSUN RAPI
    * ========================================================================== */
   function exportFilteredReportToPDF() {
     const dataToExport = currentFilteredAllReports || [];
@@ -4228,7 +4267,6 @@
       cardSub = `${counts['Uji Kelayakan'] + counts['UK VAL BM']} kegiatan Uji Kelayakan & UK VAL BM`;
     }
 
-    // Grafik Per Point (Jika tidak sedang memfilter 1 Point spesifik)
     let grafikPointHtml = "";
     if (!pointFilter && !petugasFilter) {
       const totalMetric = selectedAnalisaJenis === 'CO (Cash Out / Setoran)' ? totalCO :
@@ -4365,7 +4403,7 @@
   }
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js?v=60').then(reg => {
+    navigator.serviceWorker.register('sw.js?v=61').then(reg => {
       reg.update();
     }).catch(() => {});
   }
