@@ -1,93 +1,110 @@
-const CACHE_NAME = 'bpars-v60';
-const CACHE_PREFIX = 'bpars-';
-const APP_SCOPE = self.registration.scope;
-const INDEX_URL = new URL('index.html', APP_SCOPE).href;
+// ============================================================================
+// BPARS AREA PALANGKARAYA - SERVICE WORKER (v60)
+// Offline PWA Shell & Safe Network Routing
+// ============================================================================
 
-const PRECACHE_URLS = [
-  INDEX_URL,
-  new URL('manifest.json', APP_SCOPE).href,
-  new URL('icon-192.png', APP_SCOPE).href,
-  new URL('icon-512.png', APP_SCOPE).href,
-  new URL('logo-bpars.svg', APP_SCOPE).href
+const CACHE_NAME = 'bpars-palangkaraya-shell-v60';
+
+const CORE_ASSETS = [
+  './',
+  './index.html',
+  './manifest.json',
+  './logo-bpars.svg',
+  './icon-192.png',
+  './icon-512.png'
 ];
-const STATIC_PATHS = new Set(PRECACHE_URLS.map((url) => new URL(url).pathname));
 
+// 1. INSTALL: Simpan kerangka aplikasi secara aman
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
-      .then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then(async (cache) => {
+      // Gunakan Promise.allSettled agar jika file ikon opsional belum ada,
+      // proses instalasi Service Worker tetap berhasil.
+      await Promise.allSettled(
+        CORE_ASSETS.map((url) =>
+          cache.add(new Request(url, { cache: 'reload' })).catch(() => null)
+        )
+      );
+    }).then(() => self.skipWaiting())
   );
 });
 
+// 2. ACTIVATE: Hapus cache versi lama & ambil alih kontrol halaman segera
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys()
-      .then((cacheNames) => Promise.all(
+    caches.keys().then((cacheNames) => {
+      return Promise.all(
         cacheNames
-          .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
-          .map((name) => caches.delete(name))
-      ))
-      .then(() => self.clients.claim())
+          .filter((name) => name !== CACHE_NAME)
+          .map((oldName) => caches.delete(oldName))
+      );
+    }).then(() => self.clients.claim())
   );
 });
 
+// 3. FETCH: Atur rute jaringan vs cache lokal
 self.addEventListener('fetch', (event) => {
-  const request = event.request;
-  if (request.method !== 'GET') return;
+  const req = event.request;
 
-  const requestUrl = new URL(request.url);
-  // Biarkan seluruh request ke Supabase / CDN eksternal langsung lewat jaringan
-  if (requestUrl.origin !== self.location.origin) return;
+  // Abaikan request non-GET (seperti POST kirim laporan / login PIN)
+  if (req.method !== 'GET') return;
 
-  if (request.mode === 'navigate') {
-    event.respondWith((async () => {
-      try {
-        const response = await fetch(request);
-        const isAppEntry = requestUrl.pathname === new URL(APP_SCOPE).pathname ||
-          requestUrl.pathname === new URL(INDEX_URL).pathname;
+  const url = new URL(req.url);
 
-        if (
-          isAppEntry &&
-          response.status === 200 &&
-          response.type === 'basic' &&
-          !response.redirected &&
-          !/no-store/i.test(response.headers.get('Cache-Control') || '')
-        ) {
-          const cache = await caches.open(CACHE_NAME);
-          await cache.put(INDEX_URL, response.clone());
-        }
-        return response;
-      } catch (error) {
-        const cachedIndex = await caches.match(INDEX_URL);
-        if (cachedIndex) return cachedIndex;
-        throw error;
-      }
-    })());
+  // Jangan pernah men-cache endpoint Google Apps Script atau Google Drive API
+  // agar data live & IndexedDB offline queue tetap akurat
+  if (
+    url.hostname.includes('script.google.com') ||
+    url.hostname.includes('script.googleusercontent.com') ||
+    url.hostname.includes('drive.google.com') ||
+    url.hostname.includes('googleapis.com')
+  ) {
     return;
   }
 
-  if (!STATIC_PATHS.has(requestUrl.pathname)) return;
+  // Untuk navigasi halaman (index.html): Network-First dengan fallback ke Cache
+  if (req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/')) {
+    event.respondWith(
+      fetch(req)
+        .then((networkRes) => {
+          if (networkRes && networkRes.status === 200) {
+            const resClone = networkRes.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', resClone));
+          }
+          return networkRes;
+        })
+        .catch(() => {
+          return caches.match('./index.html').then((cachedPage) => {
+            return cachedPage || caches.match('./');
+          });
+        })
+    );
+    return;
+  }
 
-  const cacheUrl = new URL(request.url);
-  cacheUrl.search = '';
-  cacheUrl.hash = '';
-  const cacheKey = cacheUrl.href;
+  // Untuk aset statis lokal (manifest.json, svg, png): Cache-First + update latar belakang
+  if (url.origin === self.location.origin) {
+    event.respondWith(
+      caches.match(req).then((cachedRes) => {
+        const networkFetch = fetch(req)
+          .then((networkRes) => {
+            if (networkRes && networkRes.status === 200) {
+              const resClone = networkRes.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(req, resClone));
+            }
+            return networkRes;
+          })
+          .catch(() => null);
 
-  event.respondWith((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    const cachedResponse = await cache.match(cacheKey);
-    if (cachedResponse) return cachedResponse;
+        return cachedRes || networkFetch;
+      })
+    );
+  }
+});
 
-    const response = await fetch(request);
-    if (
-      response.status === 200 &&
-      response.type === 'basic' &&
-      !response.redirected &&
-      !/no-store/i.test(response.headers.get('Cache-Control') || '')
-    ) {
-      await cache.put(cacheKey, response.clone());
-    }
-    return response;
-  })());
+// Mendukung pesan skipWaiting dari halaman utama jika diperlukan
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
