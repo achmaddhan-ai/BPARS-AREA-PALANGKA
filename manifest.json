@@ -1,14 +1,23 @@
 {
   "name": "BPARS Area Palangkaraya - Performance Activity Reporting System",
-  "short_name": "BPARS Area",
-  "description": "Sistem Pelaporan, Monitoring BLL, Chat Tim & Analisa Kinerja Area Palangkaraya",
-  "start_url": "./index.html",
+  "short_name": "BPARS PLK",
+  "description": "Sistem Pelaporan, Monitoring GPS, dan Analisa Aktivitas Lapangan PT Amartha Mikro Fintek - Area Palangkaraya",
+  "id": "./?source=pwa",
+  "start_url": "./index.html?source=pwa",
   "scope": "./",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#06070c",
   "theme_color": "#2e1065",
-  "orientation": "portrait",
+  "lang": "id-ID",
+  "categories": ["business", "productivity", "finance"],
   "icons": [
+    {
+      "src": "logo-bpars.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
     {
       "src": "icon-192.png",
       "sizes": "192x192",
@@ -20,18 +29,29 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Input Laporan Lapangan",
+      "short_name": "Input",
+      "description": "Buat laporan CI, CO, Penagihan BLL/PAR, atau kunjungan mitra",
+      "url": "./index.html?tab=input",
+      "icons": [{ "src": "logo-bpars.svg", "sizes": "any" }]
     },
     {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
+      "name": "Riwayat & Cetak PDF",
+      "short_name": "Riwayat",
+      "description": "Lihat riwayat laporan, foto watermark, dan unduh PDF",
+      "url": "./index.html?tab=report",
+      "icons": [{ "src": "logo-bpars.svg", "sizes": "any" }]
     },
     {
-      "src": "logo-bpars.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
+      "name": "Analisa Kinerja Area",
+      "short_name": "Analisa",
+      "description": "Pantau pencapaian KPI per Point dan Petugas Area Palangkaraya",
+      "url": "./index.html?tab=analisa",
+      "icons": [{ "src": "logo-bpars.svg", "sizes": "any" }]
     }
   ]
 }
